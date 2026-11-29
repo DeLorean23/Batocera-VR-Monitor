@@ -24,10 +24,10 @@ Your TV keeps working as usual.
 
 ## Download
 
-The files are in the **[release](release/)** folder:
+The files are in the **[release](release/)** folder. Direct download:
 
-- **VR-Monitor.zip** – the package for Batocera (installer, server and the APK)
-- **DeLorean-VR-Monitor.apk** – the app for the headset (also inside the ZIP)
+- **[VR-Monitor.zip](https://github.com/DeLorean23/Batocera-VR-Monitor/raw/main/release/VR-Monitor.zip)** – the package for Batocera (installer, server and the APK)
+- **[DeLorean-VR-Monitor.apk](https://github.com/DeLorean23/Batocera-VR-Monitor/raw/main/release/DeLorean-VR-Monitor.apk)** – the app for the headset (also inside the ZIP)
 
 ## Requirements
 

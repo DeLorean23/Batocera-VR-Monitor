@@ -24,10 +24,10 @@ Der Fernseher bleibt dabei ganz normal in Betrieb.
 
 ## Download
 
-Die Dateien findest du im Ordner **[release](release/)**:
+Die Dateien findest du im Ordner **[release](release/)**. Direkt herunterladen:
 
-- **VR-Monitor.zip** – das Paket für Batocera (Installer, Server und die APK)
-- **DeLorean-VR-Monitor.apk** – die App für die Brille (steckt auch im ZIP)
+- **[VR-Monitor.zip](https://github.com/DeLorean23/Batocera-VR-Monitor/raw/main/release/VR-Monitor.zip)** – das Paket für Batocera (Installer, Server und die APK)
+- **[DeLorean-VR-Monitor.apk](https://github.com/DeLorean23/Batocera-VR-Monitor/raw/main/release/DeLorean-VR-Monitor.apk)** – die App für die Brille (steckt auch im ZIP)
 
 ## Voraussetzungen
 
