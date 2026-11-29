@@ -449,6 +449,7 @@ static bool read_au(int fd, std::vector<uint8_t>& au) {
 
 static void run_stream(const std::string& host, int vport, int aport) {
     g_status = ST_CONNECTING;
+    { std::lock_guard<std::mutex> lk(g_fail_mx); g_fail_text.clear(); }
     int fd = connect_tcp(host, vport, 3000);
     if (fd < 0) {
         set_fail("Server nicht erreichbar (Port " + std::to_string(vport) + ")");
@@ -502,7 +503,7 @@ static void run_stream(const std::string& host, int vport, int aport) {
         win = g_window;
     }
     if (!win) {
-        set_fail("Leinwand (Surface-Swapchain) nicht verfuegbar");
+        if (get_fail().empty()) set_fail("Leinwand nicht verfuegbar");
         close(fd);
         g_status = ST_LOST;
         return;
@@ -822,28 +823,51 @@ static void service_video_request() {
         xr.video_sc = XR_NULL_HANDLE;
     }
     ANativeWindow* win = nullptr;
-    if (xr.has_surface_sc && pfnCreateSurfaceSwapchain) {
-        XrSwapchainCreateInfo ci{XR_TYPE_SWAPCHAIN_CREATE_INFO};
-        ci.usageFlags = XR_SWAPCHAIN_USAGE_SAMPLED_BIT | XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT;
-        ci.format = GL_RGBA8;
-        ci.sampleCount = 1;
-        ci.width = (uint32_t)w;
-        ci.height = (uint32_t)h;
-        ci.faceCount = 1;
-        ci.arraySize = 1;
-        ci.mipCount = 1;
-        jobject surface = nullptr;
-        XrResult r = pfnCreateSurfaceSwapchain(xr.session, &ci, &xr.video_sc, &surface);
-        if (XR_SUCCEEDED(r) && surface) {
-            win = ANativeWindow_fromSurface(g_env, surface);
-            g_env->DeleteLocalRef(surface);
-            xr.video_w = w;
-            xr.video_h = h;
-        } else {
-            LOGE("xrCreateSwapchainAndroidSurfaceKHR fehlgeschlagen: %d", (int)r);
-            xr.video_sc = XR_NULL_HANDLE;
+    std::string detail;
+    if (!xr.has_surface_sc) {
+        detail = "Erweiterung android_surface_swapchain fehlt";
+    } else if (!pfnCreateSurfaceSwapchain) {
+        detail = "Funktion xrCreateSwapchainAndroidSurfaceKHR fehlt";
+    } else {
+        struct Variant { int64_t format; XrSwapchainUsageFlags usage; };
+        const Variant variants[] = {
+            {GL_RGBA8, XR_SWAPCHAIN_USAGE_SAMPLED_BIT | XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT},
+            {GL_RGBA8, XR_SWAPCHAIN_USAGE_SAMPLED_BIT},
+            {GL_SRGB8_ALPHA8, XR_SWAPCHAIN_USAGE_SAMPLED_BIT | XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT},
+            {0, XR_SWAPCHAIN_USAGE_SAMPLED_BIT},
+            {0, 0},
+        };
+        int n = 0;
+        for (const Variant& v : variants) {
+            n++;
+            XrSwapchainCreateInfo ci{XR_TYPE_SWAPCHAIN_CREATE_INFO};
+            ci.usageFlags = v.usage;
+            ci.format = v.format;
+            ci.sampleCount = 1;
+            ci.width = (uint32_t)w;
+            ci.height = (uint32_t)h;
+            ci.faceCount = 1;
+            ci.arraySize = 1;
+            ci.mipCount = 1;
+            jobject surface = nullptr;
+            XrSwapchain sc = XR_NULL_HANDLE;
+            XrResult r = pfnCreateSurfaceSwapchain(xr.session, &ci, &sc, &surface);
+            LOGI("Surface-Swapchain Variante %d: %d (surface=%p)", n, (int)r, (void*)surface);
+            if (XR_SUCCEEDED(r) && surface) {
+                xr.video_sc = sc;
+                win = ANativeWindow_fromSurface(g_env, surface);
+                g_env->DeleteLocalRef(surface);
+                xr.video_w = w;
+                xr.video_h = h;
+                break;
+            }
+            if (!detail.empty()) detail += ", ";
+            detail += std::to_string(n) + ":" + std::to_string((int)r) + (XR_SUCCEEDED(r) ? "(kein Surface)" : "");
+            if (XR_SUCCEEDED(r) && sc != XR_NULL_HANDLE) xrDestroySwapchain(sc);
         }
+        if (!win) detail = "Surface-Swapchain Fehler " + detail;
     }
+    if (!win) set_fail(detail);
     {
         std::lock_guard<std::mutex> lk(g_mx);
         g_window = win;
