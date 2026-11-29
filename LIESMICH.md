@@ -64,6 +64,8 @@ Die Leinwand hängt fest im Raum wie ein echter Fernseher. Größe und Krümmung
 
 ## Menü im Installer
 
+Der Installer öffnet ein eigenes Vollbild-Fenster. Bedienung mit dem Controller (Steuerkreuz = wählen, **A** = bestätigen, **B** = zurück) oder der Tastatur (Pfeiltasten, Enter, Esc). **Beenden** schließt das Fenster. Ein Ladebalken mit Prozentanzeige zeigt Installation und Deinstallation. Log: `/userdata/system/logs/vr-monitor-installer.log`.
+
 - **Installieren / Aktualisieren**
 - **Server starten / stoppen**
 - **Autostart an/aus**

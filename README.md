@@ -64,6 +64,8 @@ The screen hangs fixed in the room like a real TV. The app remembers size and cu
 
 ## Installer menu
 
+The installer opens its own full-screen window. Operate it with the controller (D-pad = choose, **A** = confirm, **B** = back) or the keyboard (arrow keys, Enter, Esc). **Exit** closes the window. A progress bar with percentage shows installation and uninstall. Log: `/userdata/system/logs/vr-monitor-installer.log`.
+
 - **Install / Update**
 - **Start / stop server**
 - **Autostart on/off**

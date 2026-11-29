@@ -16,13 +16,34 @@ MARK_BEGIN="# >>> DeLorean VR Monitor (Autostart) >>>"
 MARK_END="# <<< DeLorean VR Monitor (Autostart) <<<"
 FFMPEG_URL="https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz"
 
+SELF="$(readlink -f "$0")"
+LOG_DIR="$UD/system/logs"
+LOG="$LOG_DIR/vr-monitor-installer.log"
+
+# Start aus Ports: Ports-Skripte laufen ohne Fenster, deshalb ein eigenes Vollbild-Fenster (xterm) oeffnen
+if [ "${1:-}" = "" ]; then
+    mkdir -p "$LOG_DIR"
+    export DISPLAY="${DISPLAY:-:0.0}"
+    if command -v xterm >/dev/null 2>&1; then
+        exec xterm -fullscreen -fa "Monospace" -fs 11 -bg black -fg white \
+            -T "VR Monitor Installer" -e /bin/bash "$SELF" --in-terminal
+    fi
+    echo "xterm nicht gefunden - es kann kein Fenster geoeffnet werden." >> "$LOG"
+    exit 1
+fi
+if [ "$1" = "--in-terminal" ]; then
+    mkdir -p "$LOG_DIR"
+    exec > >(tee -a "$LOG") 2>&1
+    echo "===== $(date) ====="
+fi
+
 C0=$'\033[0m'; CB=$'\033[1m'; CC=$'\033[96m'; CP=$'\033[95m'; CG=$'\033[92m'; CR=$'\033[91m'; CY=$'\033[93m'
 
 # ----------------------------------------------------------------------------------
 # Anzeige
 # ----------------------------------------------------------------------------------
 banner() {
-    [ -t 1 ] && clear
+    printf '\033[2J\033[H'
     printf '%s' "$CP"
     cat <<'EOF'
               ______________
@@ -41,10 +62,97 @@ ok()   { printf '  %s[OK]%s %s\n' "$CG" "$C0" "$*"; }
 warn() { printf '  %s[!]%s  %s\n' "$CY" "$C0" "$*"; }
 err()  { printf '  %s[FEHLER]%s %s\n' "$CR" "$C0" "$*"; }
 
+# Gamepad-Helfer: wartet auf eine Taste am Controller und gibt sie aus:
+# u / d = Steuerkreuz oder linker Stick hoch / runter, y = A, n = B
+write_pad_helper() {
+cat > "$1" <<'PY'
+import sys, select
+try:
+    from evdev import InputDevice, list_devices, ecodes as e
+except Exception:
+    sys.exit(0)
+devs = {}
+for p in list_devices():
+    try:
+        d = InputDevice(p)
+        keys = set(d.capabilities().get(e.EV_KEY, []))
+        if e.BTN_SOUTH in keys and e.BTN_EAST in keys:
+            devs[d.fd] = d
+        else:
+            d.close()
+    except Exception:
+        pass
+if not devs:
+    sys.exit(0)
+stick = {}
+def out(c):
+    print(c, flush=True)
+    sys.exit(0)
+while devs:
+    r, _, _ = select.select(list(devs), [], [], 1.0)
+    for fd in r:
+        try:
+            for ev in devs[fd].read():
+                if ev.type == e.EV_KEY and ev.value == 1:
+                    if ev.code == e.BTN_SOUTH: out("y")
+                    if ev.code == e.BTN_EAST: out("n")
+                    if ev.code == e.BTN_DPAD_UP: out("u")
+                    if ev.code == e.BTN_DPAD_DOWN: out("d")
+                elif ev.type == e.EV_ABS and ev.code == e.ABS_HAT0Y and ev.value != 0:
+                    out("u" if ev.value < 0 else "d")
+                elif ev.type == e.EV_ABS and ev.code == e.ABS_Y:
+                    info = devs[fd].absinfo(e.ABS_Y)
+                    mid = (info.max + info.min) / 2.0
+                    span = (info.max - info.min) / 2.0 or 1.0
+                    v = (ev.value - mid) / span
+                    was = stick.get(fd, 0)
+                    now = -1 if v < -0.7 else (1 if v > 0.7 else (0 if abs(v) < 0.3 else was))
+                    stick[fd] = now
+                    if now != was and now != 0:
+                        out("u" if now < 0 else "d")
+        except OSError:
+            devs.pop(fd, None)
+PY
+}
+
+# Wartet auf eine Eingabe (Tastatur oder Controller). Ergebnis in ACT:
+# u, d, y (Enter/A), n (Esc/B) oder eine Zahl 1-9
+wait_input() {
+    local helper out hp k rest
+    helper="$(mktemp /tmp/vrm-pad-XXXXXX.py)"
+    out="$(mktemp /tmp/vrm-pad-XXXXXX.txt)"
+    write_pad_helper "$helper"
+    : > "$out"
+    python3 "$helper" > "$out" 2>/dev/null &
+    hp=$!
+    ACT=""
+    while [ -z "$ACT" ]; do
+        if IFS= read -rsn1 -t 0.1 k; then
+            if [[ $k == $'\x1b' ]]; then
+                read -rsn2 -t 0.05 rest
+                k+=$rest
+            fi
+            case "$k" in
+                $'\x1b[A') ACT=u ;;
+                $'\x1b[B') ACT=d ;;
+                $'\x1b') ACT=n ;;
+                '') ACT=y ;;
+                [yYjJ]) ACT=y ;;
+                [nN]) ACT=n ;;
+                [1-9]) ACT=$k ;;
+            esac
+        elif [ -s "$out" ]; then
+            ACT=$(head -c1 "$out")
+        fi
+    done
+    kill "$hp" 2>/dev/null; wait "$hp" 2>/dev/null
+    rm -f "$helper" "$out"
+}
+
 pause() {
     [ -t 0 ] || return 0
-    printf '\n  Weiter mit beliebiger Taste ...'
-    IFS= read -rsn1 _
+    printf '\n  Weiter mit A / Enter ...'
+    wait_input
     printf '\n'
 }
 
@@ -59,11 +167,15 @@ progress() { # progress <0-100> <Text>
     [ "$pct" -ge 100 ] && printf '\n'
 }
 
-# Pfeiltasten-Menue (Tastatur und Controller ueber joy2key). Ergebnis in MENU_RESULT (0-basiert).
+# Menue: Steuerkreuz/Pfeiltasten waehlen, A/Enter bestaetigt, B/Esc = zurueck.
+# Ergebnis in MENU_RESULT (0-basiert, -1 = zurueck/abbrechen).
 menu() { # menu "Titel" "Eintrag 1" "Eintrag 2" ...
     local title=$1; shift
-    local items=("$@") sel=0 n=${#items[@]} i k rest
-    if [ ! -t 0 ]; then MENU_RESULT=0; return; fi
+    local items=("$@") sel=0 n=$# i
+    if [ ! -t 0 ]; then
+        echo "Kein Terminal vorhanden - bitte den Installer aus Ports starten."
+        exit 1
+    fi
     while true; do
         banner
         printf '  %s%s%s\n\n' "$CB" "$title" "$C0"
@@ -71,17 +183,15 @@ menu() { # menu "Titel" "Eintrag 1" "Eintrag 2" ...
             if [ "$i" -eq "$sel" ]; then printf '   %s> %s%s\n' "$CC$CB" "${items[$i]}" "$C0"
             else printf '     %s\n' "${items[$i]}"; fi
         done
-        printf '\n  Hoch/Runter = auswaehlen, Enter/A = bestaetigen\n'
-        IFS= read -rsn1 k
-        if [[ $k == $'\x1b' ]]; then
-            read -rsn2 -t 0.05 rest
-            k+=$rest
-        fi
-        case "$k" in
-            $'\x1b[A') sel=$(( (sel - 1 + n) % n )) ;;
-            $'\x1b[B') sel=$(( (sel + 1) % n )) ;;
-            '') MENU_RESULT=$sel; return ;;
-            [1-9]) if [ "$k" -le "$n" ]; then MENU_RESULT=$(( k - 1 )); return; fi ;;
+        printf '\n  Controller: Steuerkreuz = waehlen, A = bestaetigen, B = zurueck\n'
+        printf '  Tastatur:   Pfeiltasten und Enter, Esc = zurueck\n'
+        wait_input
+        case "$ACT" in
+            u) sel=$(( (sel - 1 + n) % n )) ;;
+            d) sel=$(( (sel + 1) % n )) ;;
+            y) MENU_RESULT=$sel; return ;;
+            n) MENU_RESULT=-1; return ;;
+            [1-9]) if [ "$ACT" -le "$n" ]; then MENU_RESULT=$(( ACT - 1 )); return; fi ;;
         esac
     done
 }
