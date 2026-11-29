@@ -10,6 +10,8 @@ SERVICE_DIR="$UD/system/services"
 SERVICE="$SERVICE_DIR/vr-monitor"
 CUSTOM="$UD/system/custom.sh"
 PORTS_DIR="$UD/roms/ports"
+SRC="$PORTS_DIR/VR Monitor Dateien"
+APK_NAME="APK fuer Quest 2 und Quest 3 - DeLorean VR Monitor.apk"
 MARK_BEGIN="# >>> DeLorean VR Monitor (Autostart) >>>"
 MARK_END="# <<< DeLorean VR Monitor (Autostart) <<<"
 FFMPEG_URL="https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz"
@@ -220,9 +222,10 @@ do_install() {
     say "  Installation / Aktualisierung"
     say ""
 
-    if [ ! -f "$SERVER" ]; then
-        err "Die Server-Datei fehlt: $SERVER"
-        say "      Bitte das ZIP komplett nach $UD entpacken (Ordner roms und system)."
+    if [ ! -f "$SRC/vr-monitor-server.py" ] && [ ! -f "$SERVER" ]; then
+        err "Die Server-Datei fehlt: $SRC/vr-monitor-server.py"
+        say "      Bitte das ZIP komplett nach $UD entpacken (der Ordner 'VR Monitor Dateien'"
+        say "      muss neben diesem Installer in roms/ports liegen)."
         return 1
     fi
     if ! command -v python3 >/dev/null 2>&1; then
@@ -230,9 +233,12 @@ do_install() {
         return 1
     fi
 
-    progress 5 "Dateien pruefen ..."
-    chmod +x "$SERVER" 2>/dev/null
+    progress 5 "Server an den richtigen Platz kopieren ..."
     mkdir -p "$BASE"
+    if [ -f "$SRC/vr-monitor-server.py" ]; then
+        cp -f "$SRC/vr-monitor-server.py" "$SERVER" || { printf '\n'; err "Kopieren fehlgeschlagen."; return 1; }
+    fi
+    chmod +x "$SERVER" 2>/dev/null
 
     progress 15 "Standard-Einstellungen anlegen ..."
     if [ ! -f "$CONF" ]; then
@@ -296,9 +302,9 @@ EOF
     ok "Installation abgeschlossen. Der Server wartet jetzt auf die Quest."
     say ""
     say "  Adresse dieses Batocera-PCs: $(my_ips)"
-    say "  Die APK fuer die Brille liegt hier:"
-    say "      $BASE/DeLorean-VR-Monitor.apk"
-    say "      (im Netzwerk: \\\\BATOCERA\\share\\system\\vr-monitor\\DeLorean-VR-Monitor.apk)"
+    say "  Die APK fuer die Brille (Quest 2 und Quest 3) liegt hier:"
+    say "      $SRC/$APK_NAME"
+    say "      (im Netzwerk: \\\\BATOCERA\\share\\roms\\ports\\VR Monitor Dateien)"
     say "  Die APK einmalig per SideQuest oder Meta Quest Developer Hub auf die Quest"
     say "  installieren, danach in der Bibliothek unter 'Unbekannte Quellen' starten."
     return 0
@@ -376,6 +382,7 @@ do_uninstall() { # do_uninstall [yes]
     say ""
     say "  Entfernt: Server, Einstellungen, Log, ffmpeg (falls von hier heruntergeladen),"
     say "  Dienst und Autostart. Die Quest-App muss auf der Brille selbst deinstalliert werden."
+    say "  Der Ordner 'VR Monitor Dateien' (mit der APK) bleibt, bis du den Installer entfernst."
     say ""
     if [ "$1" != "yes" ]; then
         menu "Wirklich alles entfernen?" "Abbrechen" "Ja, alles restlos entfernen"
@@ -399,6 +406,7 @@ do_uninstall() { # do_uninstall [yes]
     [ "$1" = "yes" ] && return 0
     menu "Auch diesen Installer aus Ports entfernen?" "Nein, Installer behalten" "Ja, Installer auch entfernen"
     if [ "$MENU_RESULT" -eq 1 ]; then
+        rm -rf "$SRC"
         rm -f "$PORTS_DIR/VR Monitor Installer.sh" "$PORTS_DIR/images/VR Monitor Installer-image.png"
         banner
         ok "Der Installer wurde entfernt. Zum Aktualisieren der Spieleliste ES neu laden."
@@ -456,7 +464,7 @@ show_help() {
     say "   A = Groesse   B = Kruemmung   X = neu zentrieren   Y = Info an/aus"
     say ""
     say "  Adresse dieses Batocera-PCs: $(my_ips)"
-    say "  APK: $BASE/DeLorean-VR-Monitor.apk"
+    say "  APK (Quest 2 und Quest 3): $SRC/$APK_NAME"
     say "  Log: $BASE/server.log"
 }
 

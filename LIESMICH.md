@@ -26,8 +26,8 @@ Der Fernseher bleibt dabei ganz normal in Betrieb.
 
 Die Dateien findest du im Ordner **[release](release/)**. Direkt herunterladen:
 
-- **[VR-Monitor.zip](https://github.com/DeLorean23/Batocera-VR-Monitor/raw/main/release/VR-Monitor.zip)** – das Paket für Batocera (Installer, Server und die APK)
-- **[DeLorean-VR-Monitor.apk](https://github.com/DeLorean23/Batocera-VR-Monitor/raw/main/release/DeLorean-VR-Monitor.apk)** – die App für die Brille (steckt auch im ZIP)
+- **[VR-Monitor.zip](https://github.com/DeLorean23/Batocera-VR-Monitor/raw/main/release/VR-Monitor.zip)** – das Paket für Batocera (Installer, Server und die APK für Quest 2 und Quest 3)
+- **[DeLorean-VR-Monitor-Quest2-Quest3.apk](https://github.com/DeLorean23/Batocera-VR-Monitor/raw/main/release/DeLorean-VR-Monitor-Quest2-Quest3.apk)** – die App für die Brille (steckt auch im ZIP)
 
 ## Voraussetzungen
 
@@ -39,16 +39,16 @@ Die Dateien findest du im Ordner **[release](release/)**. Direkt herunterladen:
 
 ### 1. Auf Batocera
 
-1. Den Inhalt von **VR-Monitor.zip** nach `/userdata` entpacken (Ordner `roms` und `system`). Über das Netzwerk geht das am einfachsten: `\\BATOCERA\share`.
+1. Den Inhalt von **VR-Monitor.zip** nach `/userdata` entpacken. Es landet alles in `roms/ports` – sonst musst du nichts kopieren. Über das Netzwerk geht das am einfachsten: `\\BATOCERA\share`.
 2. In Batocera die Spieleliste aktualisieren und **VR Monitor Installer** aus **Ports** starten.
 3. Im Menü **Installieren / Aktualisieren** wählen. Ein Ladebalken zeigt den Fortschritt.
    Falls auf dem PC kein passendes ffmpeg vorhanden ist, wird es dabei automatisch heruntergeladen (Internet nötig).
-4. Fertig. Der Server läuft und startet ab jetzt mit Batocera automatisch.
+4. Fertig. Der Installer legt alles selbst an den richtigen Platz. Der Server läuft und startet ab jetzt mit Batocera automatisch.
 
 ### 2. Auf der Quest
 
 1. Auf dem Handy in der **Meta Horizon App** den **Entwicklermodus** der Brille einschalten (einmalig).
-2. Die Datei **DeLorean-VR-Monitor.apk** auf die Brille installieren, zum Beispiel mit **SideQuest** oder dem **Meta Quest Developer Hub** (Brille per USB an den Windows-PC, Datei hineinziehen).
+2. Die Datei **APK fuer Quest 2 und Quest 3 - DeLorean VR Monitor.apk** (liegt nach dem Entpacken in `roms/ports/VR Monitor Dateien`, im Netzwerk `\\BATOCERA\share\roms\ports\VR Monitor Dateien`) auf die Brille installieren, zum Beispiel mit **SideQuest** oder dem **Meta Quest Developer Hub** (Brille per USB an den Windows-PC, Datei hineinziehen).
 3. In der Brille in der Bibliothek unter **Unbekannte Quellen** die App **DeLorean VR Monitor** starten.
 
 ## Bedienung in der Brille
@@ -90,6 +90,7 @@ Im Installer **Deinstallieren (alles restlos)** wählen. Das entfernt Server, Ei
 |---|---|
 | Server, Einstellungen, Log | `/userdata/system/vr-monitor/` |
 | Installer | `/userdata/roms/ports/VR Monitor Installer.sh` |
+| Dateien aus dem ZIP (Server, APK) | `/userdata/roms/ports/VR Monitor Dateien/` |
 
 ## Selbst bauen
 
