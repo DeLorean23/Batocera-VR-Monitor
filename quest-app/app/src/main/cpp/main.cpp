@@ -98,6 +98,17 @@ enum NetStatus { ST_IDLE = 0, ST_SEARCHING, ST_CONNECTING, ST_STREAMING, ST_LOST
 static std::atomic<bool> g_quit{false};
 static std::atomic<bool> g_want_stream{false};   // true nur, wenn die Brille die App sieht
 static std::atomic<int> g_status{ST_IDLE};
+static std::mutex g_fail_mx;
+static std::string g_fail_text;
+static void set_fail(const std::string& t) {
+    std::lock_guard<std::mutex> lk(g_fail_mx);
+    g_fail_text = t;
+    LOGE("Abbruch: %s", t.c_str());
+}
+static std::string get_fail() {
+    std::lock_guard<std::mutex> lk(g_fail_mx);
+    return g_fail_text;
+}
 static std::atomic<bool> g_decoder_active{false};
 static std::atomic<bool> g_video_ready{false};   // erstes Bild wurde dekodiert
 static std::atomic<bool> g_audio_on{false};
@@ -291,7 +302,7 @@ struct Decoder {
         fps = fps_ > 0 ? fps_ : 60;
         codec = AMediaCodec_createDecoderByType("video/avc");
         if (!codec) {
-            LOGE("Kein H.264-Decoder");
+            set_fail("Kein H.264-Decoder auf der Brille");
             return false;
         }
         AMediaFormat* f = AMediaFormat_new();
@@ -306,14 +317,14 @@ struct Decoder {
         media_status_t st = AMediaCodec_configure(codec, f, win, nullptr, 0);
         AMediaFormat_delete(f);
         if (st != AMEDIA_OK) {
-            LOGE("Decoder configure: %d", (int)st);
+            set_fail("Decoder configure Fehler " + std::to_string((int)st) + (sps.empty() ? " (kein SPS)" : "") + (pps.empty() ? " (kein PPS)" : ""));
             AMediaCodec_delete(codec);
             codec = nullptr;
             return false;
         }
         st = AMediaCodec_start(codec);
         if (st != AMEDIA_OK) {
-            LOGE("Decoder start: %d", (int)st);
+            set_fail("Decoder start Fehler " + std::to_string((int)st));
             AMediaCodec_delete(codec);
             codec = nullptr;
             return false;
@@ -440,11 +451,13 @@ static void run_stream(const std::string& host, int vport, int aport) {
     g_status = ST_CONNECTING;
     int fd = connect_tcp(host, vport, 3000);
     if (fd < 0) {
+        set_fail("Server nicht erreichbar (Port " + std::to_string(vport) + ")");
         g_status = ST_LOST;
         return;
     }
     uint8_t hdr[20];
     if (!read_exact(fd, hdr, sizeof(hdr), 8000) || memcmp(hdr, "DVRM", 4) != 0) {
+        set_fail("Kein Videokopf vom Server");
         close(fd);
         g_status = ST_LOST;
         return;
@@ -463,6 +476,7 @@ static void run_stream(const std::string& host, int vport, int aport) {
     // Erstes Bild abwarten (enthaelt SPS/PPS)
     std::vector<uint8_t> au;
     if (!read_au(fd, au)) {
+        set_fail("Erstes Bild kam nicht an");
         close(fd);
         g_status = ST_LOST;
         return;
@@ -480,6 +494,7 @@ static void run_stream(const std::string& host, int vport, int aport) {
         g_cv.wait_for(lk, std::chrono::seconds(5), [&] { return g_done_serial == serial || !should_run(); });
         if (g_done_serial != serial) {
             lk.unlock();
+            set_fail("Leinwand wurde nicht angelegt (Zeitueberschreitung)");
             close(fd);
             g_status = ST_LOST;
             return;
@@ -487,6 +502,7 @@ static void run_stream(const std::string& host, int vport, int aport) {
         win = g_window;
     }
     if (!win) {
+        set_fail("Leinwand (Surface-Swapchain) nicht verfuegbar");
         close(fd);
         g_status = ST_LOST;
         return;
@@ -506,7 +522,10 @@ static void run_stream(const std::string& host, int vport, int aport) {
 
     dec.feed(au);
     while (should_run()) {
-        if (!read_au(fd, au)) break;
+        if (!read_au(fd, au)) {
+            set_fail("Videostrom abgebrochen");
+            break;
+        }
         dec.feed(au);
     }
 
@@ -746,7 +765,7 @@ static std::vector<std::string> build_panel_lines() {
             break;
         case ST_LOST:
             l.push_back("Verbindung verloren - neuer Versuch ...");
-            l.push_back("");
+            l.push_back(get_fail());
             break;
         default:
             l.push_back("Warte ...");
